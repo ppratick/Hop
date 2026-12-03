@@ -562,7 +562,7 @@ struct SettingsView: View {
             .sheet(item: $store.deploymentSetupProject) { project in
                 DeploymentSetup(store: store, project: project)
             }
-            .sheet(item: $store.reviewProject, onDismiss: { store.offerNextReview() }) { project in
+            .sheet(item: $store.reviewProject) { project in
                 NewProjectReview(store: store, project: project)
             }
     }
@@ -575,7 +575,7 @@ struct SettingsView: View {
         VStack(spacing: 5) {
             ForEach(projects) { p in
                 HStack(spacing: 6) {
-                    Button { store.settingsProject = p.id; store.settingsDevices = false; store.projectPage = .overview } label: {
+                    Button { store.settingsProject = p.id; store.settingsDevices = false; store.projectPage = .overview; if store.prefs(p).admission == .pending { store.beginReview(p) } } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(store.name(p)).lineLimit(2).foregroundStyle(store.settingsProject == p.id ? Color.white : Color.primary.opacity(0.88))

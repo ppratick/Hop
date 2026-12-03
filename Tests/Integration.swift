@@ -455,25 +455,25 @@
         discovery.refresh()
         for _ in 0..<100 { if !discovery.scanning { break }; try? await Task.sleep(nanoseconds: 50_000_000) }
         check(discovery.projects.count == 2 && discovery.orderedProjects().isEmpty, "Discover new projects in Settings without adding them to the menu")
-        check(prompts.count == 1 && discovery.reviewProject != nil, "Prompt for one newly discovered project at a time")
+        check(prompts.isEmpty && discovery.reviewProject == nil && discovery.pendingProjects.count == 2, "Discover new projects silently without opening a review prompt")
         check(discovery.processes.isEmpty, "Discovery and setup never start local services")
-        let firstReview = discovery.reviewProject!
+        let firstReview = discovery.pendingProjects[0]
+        discovery.beginReview(firstReview)
+        check(prompts == [firstReview.id] && discovery.reviewProject?.id == firstReview.id, "Open a review only when the user picks a new project")
         discovery.finishReview(firstReview, add: false)
-        discovery.offerNextReview()
-        check(discovery.prefs(firstReview).admission == .settingsOnly && discovery.reviewProject?.id != firstReview.id, "Keep declined projects in Settings and advance the review queue")
-        let accepted = discovery.reviewProject!
+        check(discovery.prefs(firstReview).admission == .settingsOnly && discovery.reviewProject == nil && discovery.pendingProjects.count == 1, "Keep declined projects in Settings without prompting for the next one")
+        let accepted = discovery.pendingProjects[0]
+        discovery.beginReview(accepted)
         var configured = discovery.prefs(accepted); configured.editor = "Xcode"; configured.website = "example.com"
         discovery.finishReview(accepted, preferences: configured)
         check(discovery.orderedProjects().map(\.id) == [accepted.id] && discovery.prefs(accepted).selected.isEmpty, "Only approved projects enter the menu, with actions still unchecked")
         let restoredAdmission = Store(storage: admissionStorage, autoRefresh: false); restoredAdmission.projects = found
-        restoredAdmission.reviewRequested = { _ in prompts.append("unexpected") }; restoredAdmission.offerNextReview()
         check(restoredAdmission.reviewProject == nil && restoredAdmission.prefs(accepted).website == "example.com", "Remember admission decisions and configuration without repeat prompts")
         discovery.update(firstReview) { $0.admission = .pending }
         discovery.beginReview(firstReview); discovery.finishReview(firstReview)
-        discovery.offerNextReview()
-        check(discovery.reviewProject == nil && discovery.pendingProjects.count == 1, "Not now defers a project without immediately prompting again")
-        let deferred = Store(storage: admissionStorage, autoRefresh: false); deferred.projects = found; deferred.reviewRequested = { _ in }; deferred.offerNextReview()
-        check(deferred.reviewProject?.id == firstReview.id, "Offer deferred projects again on a future launch")
+        check(discovery.reviewProject == nil && discovery.pendingProjects.count == 1, "Not now leaves a project marked new in Settings")
+        let deferred = Store(storage: admissionStorage, autoRefresh: false); deferred.projects = found
+        check(deferred.reviewProject == nil && deferred.pendingProjects.map(\.id) == [firstReview.id], "Deferred projects stay marked new on a future launch without prompting")
         let storage = root.appendingPathComponent("Settings")
         let store = Store(storage: storage, root: projects.path, autoRefresh: false)
         store.projects = found

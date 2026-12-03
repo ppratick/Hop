@@ -232,7 +232,6 @@ func scan(_ root: String, manualPaths: [String] = []) -> [Project] {
     var dragFrames: [String: [String: OrganizerFrame]] = [:]
     @Published var lastRemovedPath: String?
     var reviewRequested: ((Project) -> Void)?
-    var promptedThisSession: Set<String> = []
     var showSettings: ((String?) -> Void)?
     var starting: Set<String> = []
     var processes: [String: Process] = [:]
@@ -363,14 +362,8 @@ func scan(_ root: String, manualPaths: [String] = []) -> [Project] {
         return (pref.admission == nil || pref.admission == .added) && !pref.hidden
     }
     var pendingProjects: [Project] { orderedProjects(includeHidden: true).filter { prefs($0).admission == .pending } }
-    func offerNextReview() {
-        guard reviewProject == nil, reviewRequested != nil,
-              let project = pendingProjects.first(where: { !promptedThisSession.contains($0.id) }) else { return }
-        beginReview(project)
-    }
     func beginReview(_ project: Project) {
         guard reviewProject == nil else { return }
-        promptedThisSession.insert(project.id)
         reviewProject = project; reviewRequested?(project)
     }
     func finishReview(_ project: Project, preferences: Preferences? = nil, add: Bool? = nil) {
@@ -419,7 +412,6 @@ func scan(_ root: String, manualPaths: [String] = []) -> [Project] {
             }
             projects = found; scanning = false; lastRefreshed = Date(); save()
             if !FileManager.default.fileExists(atPath: root) { message = "Project folder isn’t available. Choose a folder from Settings." }
-            offerNextReview()
             for project in found { checkRemote(project, force: forceRemote, minimumInterval: localOnly ? disk.menuRemoteSeconds : 300) }
             await probeAll()
         }
